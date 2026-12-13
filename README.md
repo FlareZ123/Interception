@@ -18,7 +18,7 @@ restricts device control to administrators and SYSTEM.
   All required driver source is included in this branch.
 * [Run the reconnect tests](tools/reconnect-test/README.md) without a driver or
   physical mouse. These simulations do not prove a fix on real hardware.
-* [Mouse Recovery](tools/mouse-recovery/README.md) is a separate temporary
+* [Mouse Recovery](https://github.com/FlareZ123/Interception/tree/fix/mouse-reconnect/tools/mouse-recovery) is a separate temporary
   workaround for an already missing USB mouse. Its portable ZIP includes no
   replacement drivers.
 
@@ -27,7 +27,7 @@ Original upstream client and installer
 
 [Original upstream release][latest-release] contains the legacy installer.
 The following upstream notes describe that release and its licensing.
-The replacement under 'driver/' has a [separate MIT license](driver/LICENSE).
+The replacement under `driver/` has a [separate MIT license](driver/LICENSE).
 
 Building
 --------

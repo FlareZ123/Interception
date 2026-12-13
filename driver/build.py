@@ -36,8 +36,9 @@ def build(out, kind, name, source):
             *("/D" + d for d in defines), *("/I" + str(d) for d in includes[:2]),
             "/X", "/external:W0", *("/external:I" + str(d) for d in includes[2:]),
             "/external:I" + os.environ["VCToolsInstallDir"] + "include",
-            common / "driver.c", common / "slots.c", common / "ioctl.c",
-            src / (source + ".c"), cwd=tmp)
+            # KMDF embeds __FILE__ in reference tracking. Keep checkout paths private.
+            "/Fo" + str(tmp) + os.sep, "common/driver.c", "common/slots.c", "common/ioctl.c",
+            kind + "/" + source + ".c", cwd=ROOT)
         run(BIN / "x64" / "rc.exe", "/nologo", "/fo", name + ".res",
             src / (name + ".rc"), cwd=tmp)
         run("link.exe", "/nologo", "/WX", "/driver", "/kernel", "/machine:x64",
@@ -49,6 +50,10 @@ def build(out, kind, name, source):
             "driver.obj", "slots.obj", "ioctl.obj", source + ".obj", name + ".res",
             "WdfDriverEntry.lib", "WdfLdr.lib", "ntoskrnl.lib", "hal.lib", "wmilib.lib",
             "ntstrsafe.lib", "BufferOverflowFastFailK.lib", cwd=tmp)
+        image = (pkg / (name + ".sys")).read_bytes()
+        for encoding in ("utf-8", "utf-16-le"):
+            if str(ROOT).encode(encoding).lower() in image.lower():
+                raise SystemExit("Local checkout path embedded in driver image")
         inf = pkg / (name + ".inf")
         shutil.copyfile(src / (name + ".inx"), inf)
         run(BIN / "x64" / "stampinf.exe", "-f", inf, "-a", "amd64", "-d",
