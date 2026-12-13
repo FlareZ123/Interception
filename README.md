@@ -1,7 +1,25 @@
 Interception
 ============
 
-[Download the latest release][latest-release]
+[Download the original upstream release][latest-release]
+
+USB mouse reconnects
+--------------------
+
+This fork adds two options for [the reconnect issue](https://github.com/oblitum/Interception/issues/25).
+The public library talks to a separate kernel driver. Increasing the client device
+limits cannot free slots inside an installed driver.
+
+* **Recover a missing mouse now.** [Inspect the USB interface](tools/mouse-recovery/README.md)
+  without changing Windows. An optional administrator action attempts to restore
+  ordinary pointer input by restarting that interface without the legacy filter.
+  The tool never requests a Windows reboot. Hardware verification is pending.
+* **Keep Interception API compatibility across reconnects.** The optional
+  [OpenInputBridge source and regression test](tools/reconnect-test/README.md)
+  exercise a replacement driver's reusable slots. No replacement driver is installed
+  by cloning this repository or running the test.
+
+The original API, device numbering and library build remain unchanged.
 
 Building
 --------

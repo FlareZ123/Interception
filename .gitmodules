@@ -1,0 +1,3 @@
+[submodule "optional/OpenInputBridge"]
+	path = optional/OpenInputBridge
+	url = https://github.com/Applet-LLC/OpenInputBridge.git
