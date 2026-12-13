@@ -23,7 +23,52 @@ Interception driver and exactly the mouse class filters `mouse` followed by
 `mouclass`. Confirm the second pointer actually works. Stop if current work
 depends on this mouse or its automation.
 
-## Attempt recovery
+## Pick a recovery mode
+
+The inspection prints the device's Windows reboot flag. When it is set,
+the tool refuses further PnPUtil requests for this device. A process veto
+can set this flag even if the device's problem code is zero. Closing the
+process afterward may leave the flag set.
+
+The following options require administrator rights and a working backup
+pointer. Each asks for `RECOVER` before making changes. All temporarily
+remove Interception from the **system-wide mouse class list**. Do not
+reconnect other hardware while the change is active. The tool restores
+the list on success, error or timeout, then checks the target in Raw Input.
+Keep the window open through the restoration message.
+
+### Connect a separate wired interface
+
+If the receiver is pending reboot, this is the preferred option for a mouse
+with a known, separate wired USB product ID. In this example the receiver
+is `1532:00AB` and the wired mouse is `1532:00AA`. Only use these IDs for the
+matching Basilisk V3 Pro model.
+
+~~~powershell
+.\MouseRecovery.ps1 -UsbId '1532:00AB' -Recover -CableUsbId '1532:00AA'
+~~~
+
+Leave the receiver plugged in and start with the cable disconnected from
+the mouse. When prompted, connect a USB data cable within 30 seconds. The
+tool waits for the wired stack to start, restores the filter list and checks
+the **wired** instance. Leave the cable connected if movement and clicks work.
+This option makes no software restart request and leaves the receiver alone.
+
+### Reconnect the receiver physically
+
+~~~powershell
+.\MouseRecovery.ps1 -UsbId '1532:00AB' -Recover -PhysicalReconnect
+~~~
+
+Use this only if every device paired with the receiver can disconnect briefly.
+Start with the receiver connected and the cable disconnected from the mouse.
+Unplug the receiver only at the first prompt. The tool waits up to 45 seconds
+for removal before changing anything. When the second prompt appears, plug
+the receiver into the same USB port within 30 seconds. The tool checks the
+returning instance ID. Windows may retain the reboot flag, and devices sharing
+the receiver may also lose their Interception binding until reconnected.
+
+### Request a software restart
 
 In an **administrator** PowerShell window, use the same arguments with
 `-Recover` and type `RECOVER` when prompted.
@@ -40,7 +85,9 @@ In an **administrator** PowerShell window, use the same arguments with
    child devices such as vendor controls may briefly reconnect. It does not
    restart the receiver, keyboard, touchpad, USB hub, Windows or any application.
 3. It restores the original class list in a finally block and checks the result.
-   A veto, timeout or request for a reboot stops the attempt. A timed-out
+   A veto, timeout or request for a reboot stops the attempt. On failure it
+   checks Kernel-PnP event 225 for a blocking application for the same device
+   during this attempt. Exit code 50 by itself does not identify a blocker. A timed-out
    PnPUtil request may finish later. An unexpected filter list stops restoration
    to avoid overwriting concurrent changes.
 4. It checks for the same mouse in Raw Input for up to eight seconds. Test

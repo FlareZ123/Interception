@@ -7,6 +7,8 @@ param(
     [Parameter(ParameterSetName='Recover')]
     [string]$Collection = 'MI_00',
     [Parameter(Mandatory, ParameterSetName='Recover')][switch]$Recover,
+    [Parameter(ParameterSetName='Recover')][switch]$PhysicalReconnect,
+    [Parameter(ParameterSetName='Recover')][string]$CableUsbId,
     [Parameter(Mandatory, ParameterSetName='Restore')][switch]$RestoreRegistration
 )
 
@@ -42,6 +44,7 @@ if ($RestoreRegistration) {
 $state = Get-MouseState $UsbId $Collection
 Write-Host "Selected mouse      $($state.Id)"
 Write-Host "Raw Input visible   $($state.Visible)"
+Write-Host "Reboot flag         $($state.NeedsRestart)"
 Write-Host "Other pointer       $($state.BackupMouse)"
 Write-Host "Interception driver $($state.Legacy)"
 Write-Host "Current stack       $($state.Stack -join ' > ')"
@@ -56,12 +59,24 @@ if (-not $Recover) {
     Write-Host 'Read-only inspection complete. No changes made.'
     return
 }
+if ($PhysicalReconnect -and $CableUsbId) { throw 'Choose one physical recovery mode.' }
+if ($state.NeedsRestart -and -not ($PhysicalReconnect -or $CableUsbId)) {
+    throw 'Windows marked the mouse interface pending reboot. Use the cable or physical reconnect launcher instead.'
+}
 if (-not (Test-MouseAdmin)) { throw 'Right-click the recovery launcher and choose Run as administrator.' }
 Write-Host ''
-Write-Host 'Keep this window open and leave all USB devices connected during recovery.'
-Write-Host 'This temporarily changes the system mouse filter list and requests a restart'
-Write-Host 'of the selected mouse interface only. A mouse connecting during this time'
-Write-Host 'could also skip Interception. No keyboard changes or Windows reboot.'
+Write-Host 'Keep this window open. The system mouse filter list will change temporarily.'
+Write-Host 'Any mouse connected during this time may skip Interception. No Windows reboot.'
+if ($CableUsbId) {
+    Write-Host "Wired target        $CableUsbId $Collection"
+    Write-Host 'Leave the receiver plugged in. Get a USB data cable ready with the mouse end DISCONNECTED.'
+    Write-Host 'Wait for the CONNECT prompt. You will have 30 seconds. No software restart.'
+} elseif ($PhysicalReconnect) {
+    Write-Host 'Leave the receiver in place until the UNPLUG prompt. Wait for the second prompt to plug it back in.'
+    Write-Host 'This briefly disconnects all devices paired to this receiver. No software restart.'
+} else {
+    Write-Host 'The tool will request a software restart of the selected mouse interface only.'
+}
 Write-Host 'Use a working touchpad or other pointer. Continue only if this is safe.'
 if ((Read-Host 'Type RECOVER to proceed, or press Enter to cancel') -cne 'RECOVER') {
     Write-Host 'Cancelled. No changes made.'
@@ -73,13 +88,16 @@ $held = $false
 try {
     try { $held = $guard.WaitOne(0) } catch [Threading.AbandonedMutexException] { $held = $true }
     if (-not $held) { throw 'Another recovery is in progress.' }
-    Invoke-MouseRecovery $UsbId $Collection $state.Id
-    $after = Wait-MouseResult $UsbId $Collection $state.Id
+    $targetId = Invoke-MouseRecovery $UsbId $Collection $state.Id -PhysicalReconnect:$PhysicalReconnect -CableUsbId $CableUsbId
+    $targetUsb = if ($CableUsbId) { $CableUsbId } else { $UsbId }
+    Write-Host "Checking Raw Input  $targetId"
+    $after = Wait-MouseResult $targetUsb $Collection $targetId
     Write-Host "Updated stack       $($after.Stack -join ' > ')"
     Write-Host 'Windows now lists the selected interface in Raw Input. Test movement and clicks.'
     if ($after.Stack -notcontains '\Driver\mouse') {
         Write-Host 'This mouse is outside Interception until it reconnects or Windows restarts.'
     }
+    if ($CableUsbId) { Write-Host 'Keep the cable connected for wired use. The wireless interface was left alone.' }
 } finally {
     if ($held) { $guard.ReleaseMutex() }
     $guard.Dispose()

@@ -2,7 +2,7 @@
 Set-StrictMode -Version Latest
 
 function Get-RecoveryTarget {
-    param([string[]]$Present, [string]$UsbId, [string]$Collection)
+    param([string[]]$Present, [string]$UsbId, [string]$Collection, [switch]$AllowAbsent)
     if ($UsbId -notmatch '\A[0-9A-F]{4}:[0-9A-F]{4}\z' -or
         $Collection -notmatch '\AMI_[0-9A-F]{2}(&Col[0-9A-F]{2})?\z') {
         throw 'Expected VID:PID and MI_XX or MI_XX&ColXX.'
@@ -13,6 +13,7 @@ function Get-RecoveryTarget {
         $_.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) -and
         $_.Substring($prefix.Length) -match '\A[0-9A-F&]+\z'
     })
+    if ($AllowAbsent -and $targets.Count -eq 0) { return }
     if ($targets.Count -ne 1) { throw "Expected one matching USB mouse interface, found $($targets.Count)." }
     return $targets[0]
 }
@@ -26,6 +27,7 @@ function Get-MouseState {
     [pscustomobject]@{
         Id = $id
         Stack = $stack
+        NeedsRestart = [MouseRecovery.WindowsMouse]::NeedsRestart($id)
         Visible = $raw -contains $id
         BackupMouse = @($raw | Where-Object { $present -contains $_ -and $_ -ne $id -and
             ($_ -split '&MI_')[0] -ne ($id -split '&MI_')[0] }).Count -gt 0
@@ -53,6 +55,88 @@ function Assert-EligibleMouse {
 function Get-MouseFilterList { [MouseRecovery.WindowsMouse]::Filters() }
 function Set-MouseFilterList([bool]$Enabled) { [MouseRecovery.WindowsMouse]::SetLegacyMouse($Enabled) }
 function Test-MouseAdmin { [MouseRecovery.WindowsMouse]::IsAdmin() }
+function Get-PresentMice { [MouseRecovery.WindowsMouse]::Present() }
+function Get-RawMice { [MouseRecovery.WindowsMouse]::RawMice() }
+function Get-StartedMouseStack([string]$Id) { [MouseRecovery.WindowsMouse]::StartedStack($Id) }
+
+function Wait-ReceiverRemoval {
+    param([string]$UsbId, [string]$Collection, [string]$ExpectedId)
+    Write-Host 'UNPLUG only the selected USB receiver now. Wait for the next prompt before reconnecting it.'
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $missing = 0
+    while ($clock.Elapsed.TotalSeconds -lt 45) {
+        $id = Get-RecoveryTarget @(Get-PresentMice) $UsbId $Collection -AllowAbsent
+        if ($id -and $id -ne $ExpectedId) { throw 'Device changed while waiting for removal.' }
+        if ($id) { $missing = 0 } else { $missing++ }
+        if ($missing -ge 2) { return }
+        Start-Sleep -Milliseconds 200
+    }
+    throw 'Receiver was not removed in time. No changes were made.'
+}
+
+function Assert-ReadyForArrival {
+    param([string]$UsbId, [string]$Collection, [string]$SourceId)
+    $present = @(Get-PresentMice)
+    if (Get-RecoveryTarget $present $UsbId $Collection -AllowAbsent) {
+        throw 'The target is already connected. Unplug it and start again.'
+    }
+    $other = @(Get-RawMice | Where-Object { $present -contains $_ -and
+        ($_ -split '&MI_')[0] -ne ($SourceId -split '&MI_')[0] })
+    if ($other.Count -eq 0) { throw 'Backup pointer no longer available. No changes made.' }
+}
+
+function Wait-PhysicalArrival {
+    param([string]$UsbId, [string]$Collection, [string]$ExpectedId, [int]$Seconds = 30)
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    if ($ExpectedId) {
+        Write-Host 'PLUG THE RECEIVER BACK into the same USB port now. You have 30 seconds.' -ForegroundColor Cyan
+    } else {
+        Write-Host 'CONNECT THE MOUSE BY USB CABLE NOW. Leave the receiver in place. You have 30 seconds.' -ForegroundColor Cyan
+    }
+    while ($clock.Elapsed.TotalSeconds -lt $Seconds) {
+        $id = Get-RecoveryTarget @(Get-PresentMice) $UsbId $Collection -AllowAbsent
+        if ($id) {
+            if ($ExpectedId -and $id -ne $ExpectedId) { throw 'The returning device has a different instance ID.' }
+            # The devnode can appear before its driver stack is started.
+            $stack = @()
+            try { $stack = @(Get-StartedMouseStack $id) } catch { $stack = @() }
+            if ($stack -contains '\Driver\mouhid' -and $stack -contains '\Driver\HidUsb') { return $id }
+        }
+        Start-Sleep -Milliseconds 200
+    }
+    throw 'Timed out waiting for the selected USB mouse interface to start.'
+}
+
+function Get-RestartVeto {
+    param([string]$Id, [datetime]$Since)
+    # Event 225 identifies the process holding this device or one of its children.
+    # Never infer the process from an exit code, or expose a command line.
+    try {
+        $query = @{ LogName='System'; ProviderName='Microsoft-Windows-Kernel-PnP'; Id=225; StartTime=$Since }
+        foreach ($event in (Get-WinEvent -FilterHashtable $query -MaxEvents 24 -ErrorAction Stop)) {
+            $fields = @{}
+            foreach ($value in ([xml]$event.ToXml()).Event.EventData.Data) {
+                $fields[$value.Name] = $value.InnerText
+            }
+            if ($fields['DeviceInstance'] -eq $Id -and $fields['ProcessName']) {
+                return [IO.Path]::GetFileName($fields['ProcessName'])
+            }
+        }
+    } catch { return }
+}
+
+function Format-RestartFailure {
+    param([int]$Code, [string]$Id, [datetime]$Since)
+    $reason = [ComponentModel.Win32Exception]::new($Code).Message
+    $app = Get-RestartVeto $Id $Since
+    $message = "PnPUtil returned $Code ($reason)"
+    if ($app) {
+        $message += " Windows reports that $app blocked this device restart."
+        if ($app -eq 'RazerAppEngine.exe') { $message += ' Exit Synapse from the tray before retrying.' }
+    }
+    if ($app -or $Code -eq 50) { $message += ' You can also use -PhysicalReconnect with -Recover.' }
+    return "$message No Windows restart was requested by this tool."
+}
 
 function Restart-OneMouse([string]$Id) {
     # Use the absolute OS binary directly. No shell, wildcard, device group or /reboot.
@@ -70,7 +154,8 @@ function Restart-OneMouse([string]$Id) {
             throw 'PnPUtil is taking too long. Its request may still complete. Do not retry while it is running.'
         }
         if ($process.ExitCode -ne 0) {
-            throw "PnPUtil returned $($process.ExitCode). No Windows restart will be requested by this tool."
+            # Resolve the error after restoring the class list.
+            return $process.ExitCode
         }
     } finally { $process.Dispose() }
 }
@@ -87,19 +172,44 @@ function Restore-MouseFilters {
 }
 
 function Invoke-MouseRecovery {
-    param([string]$UsbId, [string]$Collection, [string]$ExpectedId)
+    param([string]$UsbId, [string]$Collection, [string]$ExpectedId,
+          [switch]$PhysicalReconnect, [string]$CableUsbId)
     if (-not (Test-MouseAdmin)) { throw 'Recovery requires an administrator console.' }
     # Recheck after the prompt and before any class change.
     $state = Get-MouseState $UsbId $Collection
     Assert-EligibleMouse $state
     if ($state.Id -ne $ExpectedId) { throw 'Mouse changed after selection.' }
+    $returnId = $ExpectedId
+    $targetUsbId = $UsbId
+    if ($CableUsbId) {
+        if ($PhysicalReconnect -or $CableUsbId -eq $UsbId -or
+            $CableUsbId -notmatch '\A[0-9A-F]{4}:[0-9A-F]{4}\z' -or
+            $CableUsbId.Substring(0,4) -ne $UsbId.Substring(0,4)) {
+            throw 'Choose one recovery mode and a distinct wired product ID from the same vendor.'
+        }
+        $targetUsbId = $CableUsbId
+        $returnId = ''
+    } elseif ($PhysicalReconnect) {
+        Wait-ReceiverRemoval $UsbId $Collection $ExpectedId
+    } elseif ($state.NeedsRestart) {
+        throw 'Windows marked this interface pending reboot. Use the USB cable or physical reconnect option.'
+    }
+    if ($PhysicalReconnect -or $CableUsbId) {
+        Assert-ReadyForArrival $targetUsbId $Collection $ExpectedId
+    }
     $changed = $false
+    $started = Get-Date
+    $result = $null
     try {
         Set-MouseFilterList $false
         $changed = $true
         $minimal = @(Get-MouseFilterList)
         if ($minimal.Count -ne 1 -or $minimal[0] -cne 'mouclass') { throw 'Temporary filter change failed verification.' }
-        Restart-OneMouse $state.Id
+        if ($PhysicalReconnect -or $CableUsbId) {
+            $returnId = Wait-PhysicalArrival $targetUsbId $Collection $returnId
+        } else {
+            $result = Restart-OneMouse $state.Id
+        }
     } finally {
         if ($changed) {
             try { Restore-MouseFilters }
@@ -109,6 +219,10 @@ function Invoke-MouseRecovery {
             Write-Host 'Original mouse class filters verified.'
         }
     }
+    if ($null -ne $result -and $result -ne 0) {
+        throw (Format-RestartFailure $result $state.Id $started)
+    }
+    return $returnId
 }
 
 function Wait-MouseResult {

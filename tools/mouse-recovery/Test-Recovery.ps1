@@ -3,6 +3,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Recovery.ps1')
 $script:id = 'HID\VID_ABCD&PID_DEAD&MI_00\7&1234&0&0000'
 $script:other = 'HID\VID_ABCD&PID_DEAD&MI_01&Col02\7&5678&0&0001'
+$script:cable = 'HID\VID_ABCD&PID_BEEF&MI_00\7&1234&0&0000'
 $script:total = 0
 
 function Assert-True([bool]$Value, [string]$Message) {
@@ -23,10 +24,15 @@ function Test-Case([string]$Title, [scriptblock]$Action) {
     $script:filters = $script:original
     $script:history = @()
     $script:failure = ''
+    $script:arrival = $script:cable
+    $script:attached = @($script:id, 'HID\TOUCHPAD')
+    $script:backup = @('HID\TOUCHPAD')
+    $script:polls = 0
     $script:state = [pscustomobject]@{
         Id = $script:id
         Stack = @('\Driver\mouclass','\Driver\mouse','\Driver\Vendor','\Driver\mouhid','\Driver\HidUsb')
         Visible = $false
+        NeedsRestart = $false
         BackupMouse = $true
         Legacy = $true
         Filters = $script:original
@@ -41,6 +47,20 @@ function Test-Case([string]$Title, [scriptblock]$Action) {
 function Test-MouseAdmin { $script:admin }
 function Get-MouseState { $script:state }
 function Get-MouseFilterList { $script:filters }
+function Get-PresentMice {
+    if ($script:filters.Count -eq 1) {
+        $script:polls++
+        if ($script:failure -eq 'arrival') { throw 'Arrival check interrupted.' }
+        if ($script:polls -ge 2) { return @($script:attached + $script:arrival) }
+    }
+    return $script:attached
+}
+function Get-RawMice { $script:backup }
+function Get-StartedMouseStack([string]$Id) {
+    if ($script:polls -lt 3) { throw 'Starting' }
+    return @('\Driver\mouhid','\Driver\HidUsb','\Driver\mouclass')
+}
+function Get-RestartVeto { if ($script:failure -eq 'veto') { 'RazerAppEngine.exe' } }
 function Start-Sleep { param([int]$Milliseconds) }
 function Set-MouseFilterList([bool]$Enabled) {
     if ($Enabled) {
@@ -58,6 +78,7 @@ function Restart-OneMouse([string]$Id) {
     Assert-True (($script:filters -join ',') -ceq 'mouclass') 'Required filter was lost.'
     $script:history += 'restart'
     if ($script:failure -eq 'restart') { throw 'Restart vetoed.' }
+    if ($script:failure -eq 'veto') { return 50 }
     if ($script:failure -eq 'race') { $script:filters = @('OtherFilter','mouclass') }
 }
 function Invoke-TestRecovery { Invoke-MouseRecovery 'ABCD:DEAD' 'MI_00' $script:id }
@@ -160,5 +181,62 @@ Test-Case 'Recovery after interruption and idempotent restoration' {
     Restore-MouseFilters
     Restore-MouseFilters
     Assert-True (($script:history -join ',') -ceq 'restore') 'Unexpected write count.'
+}
+Test-Case 'Name the actual vetoing app after registration is restored' {
+    $script:failure = 'veto'
+    Assert-Throws { Invoke-TestRecovery } '50.*RazerAppEngine.exe'
+    Assert-True (($script:history -join ',') -eq 'omit,restart,restore') 'Restore missing.'
+}
+Test-Case 'Do not assume an app cause for every error 50' {
+    Assert-True ((Format-RestartFailure 50 $script:id (Get-Date)) -notmatch 'RazerAppEngine') 'False positive.'
+}
+Test-Case 'Pending reboot blocks further PnPUtil requests' {
+    $script:state.NeedsRestart = $true
+    Assert-Throws { Invoke-TestRecovery } 'pending reboot'
+    Assert-NoChanges
+}
+Test-Case 'Cable can arrive independently of a reboot-pending receiver' {
+    $script:state.NeedsRestart = $true
+    $target = Invoke-MouseRecovery 'ABCD:DEAD' 'MI_00' $script:id -CableUsbId 'ABCD:BEEF'
+    Assert-True ($target -ceq $script:cable) 'Wrong wired device.'
+    Assert-True ($script:polls -eq 3) 'Restored before the stack started.'
+    Assert-True (($script:history -join ',') -eq 'omit,restore') 'Unexpected restart or restore failure.'
+}
+Test-Case 'Cable must start disconnected' {
+    $script:attached += $script:cable
+    Assert-Throws { Invoke-MouseRecovery 'ABCD:DEAD' 'MI_00' $script:id -CableUsbId 'ABCD:BEEF' } 'already connected'
+    Assert-NoChanges
+}
+Test-Case 'Wrong vendor or mode rejected before write' {
+    Assert-Throws { Invoke-MouseRecovery 'ABCD:DEAD' 'MI_00' $script:id -CableUsbId 'BBBB:BEEF' } 'same vendor'
+    Assert-Throws { Invoke-MouseRecovery 'ABCD:DEAD' 'MI_00' $script:id -CableUsbId 'ABCD:BEEF' -PhysicalReconnect } 'one recovery'
+    Assert-NoChanges
+}
+Test-Case 'Backup pointer lost before change' {
+    $script:backup = @()
+    Assert-Throws { Invoke-MouseRecovery 'ABCD:DEAD' 'MI_00' $script:id -CableUsbId 'ABCD:BEEF' } 'no longer available'
+    Assert-NoChanges
+}
+Test-Case 'Restore on failure during physical arrival' {
+    $script:failure = 'arrival'
+    Assert-Throws { Invoke-MouseRecovery 'ABCD:DEAD' 'MI_00' $script:id -CableUsbId 'ABCD:BEEF' } 'interrupted'
+    Assert-True (($script:history -join ',') -eq 'omit,restore') 'Restore missing.'
+}
+Test-Case 'Physical reconnect requires the same device' {
+    $script:attached = @('HID\TOUCHPAD')
+    $script:arrival = $script:id + '9'
+    Assert-Throws { Invoke-MouseRecovery 'ABCD:DEAD' 'MI_00' $script:id -PhysicalReconnect } 'different instance'
+    Assert-True (($script:history -join ',') -eq 'omit,restore') 'Restore missing.'
+}
+Test-Case 'Physical reconnect skips PnPUtil' {
+    $script:state.NeedsRestart = $true
+    $script:attached = @('HID\TOUCHPAD')
+    $script:arrival = $script:id
+    $target = Invoke-MouseRecovery 'ABCD:DEAD' 'MI_00' $script:id -PhysicalReconnect
+    Assert-True ($target -ceq $script:id) 'Wrong returning device.'
+    Assert-True (($script:history -join ',') -eq 'omit,restore') 'Unexpected restart or restore failure.'
+}
+Test-Case 'Arrival timer expires without a device' {
+    Assert-Throws { Wait-PhysicalArrival 'ABCD:BEEF' 'MI_00' '' -Seconds 0 } 'Timed out'
 }
 Write-Output "$script:total tests passed."

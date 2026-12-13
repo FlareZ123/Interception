@@ -53,6 +53,14 @@ namespace MouseRecovery
             return new string(ids).Split(new char[] {'\0'}, StringSplitOptions.RemoveEmptyEntries);
         }
 
+        public static bool NeedsRestart(string id)
+        {
+            uint node, state, problem;
+            Check(CM_Locate_DevNodeW(out node, id, 0));
+            Check(CM_Get_DevNode_Status(out state, out problem, node, 0));
+            return (state & 0x100u) != 0; // DN_NEED_RESTART
+        }
+
         public static string[] StartedStack(string id)
         {
             uint node, state, problem, type, size = BufferSize;

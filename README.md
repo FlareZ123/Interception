@@ -11,8 +11,9 @@ The public library talks to a separate kernel driver. Increasing the client devi
 limits cannot free slots inside an installed driver.
 
 * **Recover a missing mouse now.** [Inspect the USB interface](tools/mouse-recovery/README.md)
-  without changing Windows. An optional administrator action attempts to restore
-  ordinary pointer input by restarting that interface without the legacy filter.
+  without changing Windows. An administrator can try a separate wired connection,
+  a physical receiver reconnect or a single mouse interface restart. The tool
+  temporarily omits the legacy filter while Windows builds a fresh mouse stack.
   The tool never requests a Windows reboot. Hardware verification is pending.
 * **Keep Interception API compatibility across reconnects.** The optional
   [OpenInputBridge source and regression test](tools/reconnect-test/README.md)
