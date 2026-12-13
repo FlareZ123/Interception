@@ -1,30 +1,33 @@
-Interception
-============
+Interception reconnect fork
+===========================
 
-[Download the original upstream release][latest-release]
+**Development build only.** The [driver source and build instructions](driver/README.md)
+target Windows 11 x64. These packages are unsigned. They cannot be installed with
+the original Interception installer. Do not copy them into Windows or register
+them as class filters.
 
-USB mouse reconnects
---------------------
+This branch addresses device loss after [repeated USB reconnects](https://github.com/oblitum/Interception/issues/25).
+The original kernel driver is absent from the public source tree. This fork
+uses the MIT-licensed OpenInputBridge driver as a replacement, preserving the
+public Interception library and its ten keyboard and ten mouse IDs. The new
+cleanup logic releases a departing device's slot by owner, including after
+partial setup, duplicate cleanup and immediate reuse. The development build
+restricts device control to administrators and SYSTEM.
 
-This fork adds two options for [the reconnect issue](https://github.com/oblitum/Interception/issues/25).
-The public library talks to a separate kernel driver. Increasing the client device
-limits cannot free slots inside an installed driver.
+* [Build the replacement filters](driver/README.md) with the Windows Driver Kit.
+  All required driver source is included in this branch.
+* [Run the reconnect tests](tools/reconnect-test/README.md) without a driver or
+  physical mouse. These simulations do not prove a fix on real hardware.
+* [Mouse Recovery](tools/mouse-recovery/README.md) is a separate temporary
+  workaround for an already missing USB mouse. Its portable ZIP includes no
+  replacement drivers.
 
-* **Recover a missing mouse now.** The [Windows x64 utility](tools/mouse-recovery/README.md)
-  checks the USB mouse before offering recovery. The physical receiver procedure
-  restored movement and clicks without a reboot on one original Basilisk V3 Pro.
-  Recovery temporarily omits the legacy filter while Windows builds a fresh mouse
-  stack. The filter registration is restored afterward. The issue can return on
-  the next connection. The cable path remains experimental.
-* **Keep Interception API compatibility across reconnects.** The optional
-  [OpenInputBridge source and regression test](tools/reconnect-test/README.md)
-  exercise a replacement driver's reusable slots. No replacement driver is installed
-  by cloning this repository or running the test.
+Original upstream client and installer
+--------------------------------------
 
-The original API, device numbering and library build remain unchanged.
-
-The [portable ZIP build](tools/mouse-recovery/README.md#build-the-portable-zip)
-includes the recovery utility only. It does not redistribute kernel drivers.
+[Original upstream release][latest-release] contains the legacy installer.
+The following upstream notes describe that release and its licensing.
+The replacement under 'driver/' has a [separate MIT license](driver/LICENSE).
 
 Building
 --------

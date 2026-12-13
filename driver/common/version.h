@@ -12,4 +12,4 @@
 
 #define OIB_VERSION_MAJOR  1
 #define OIB_VERSION_MINOR  3
-#define OIB_VERSION_STRING "1.03"
+#define OIB_VERSION_STRING "1.3.0.1 (reconnect development build)"

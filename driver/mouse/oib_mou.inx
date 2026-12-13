@@ -91,6 +91,6 @@ ErrorControl  = 1 ; SERVICE_ERROR_NORMAL
 ServiceBinary = %13%\oib_mou.sys
 
 [Strings]
-ProviderString     = "OpenInputBridge Contributors"
-ServiceDisplayName = "OpenInputBridge Mouse"
-DiskName           = "OpenInputBridge Mouse Installation Disk"
+ProviderString     = "Interception reconnect fork"
+ServiceDisplayName = "OpenInputBridge Mouse (reconnect fork, development)"
+DiskName           = "Interception reconnect fork Mouse development package"

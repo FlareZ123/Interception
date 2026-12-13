@@ -109,16 +109,30 @@ OibGetConfiguredKeyboardSlotCount(
 }
 
 VOID
-OibSlotRelease(
-    _In_ ULONG SlotIndex
+OibEvtDeviceRemoved(
+    _In_ WDFDEVICE Device
     )
 {
-    if (SlotIndex >= OibActiveSlotCount) {
-        return;
-    }
+    OibSlotRelease(Device);
+}
 
+VOID
+OibSlotRelease(
+    _In_ WDFDEVICE Device
+    )
+{
+    ULONG index;
+
+    // At most 20 comparisons, only at teardown. A failed AddDevice can have
+    // a zeroed context and a late cleanup can run after a slot was reused.
+    // Compare and clear under the same lock as assignment in both cases.
     WdfSpinLockAcquire(OibSlotTableLock);
-    OibSlotTable[SlotIndex].FilterDevice = NULL;
+    for (index = 0; index < OibActiveSlotCount; index++) {
+        if (OibSlotTable[index].FilterDevice == Device) {
+            OibSlotTable[index].FilterDevice = NULL;
+            break;
+        }
+    }
     WdfSpinLockRelease(OibSlotTableLock);
 }
 

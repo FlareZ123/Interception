@@ -38,9 +38,8 @@ NTSTATUS OibSlotTableInitialize(_In_ WDFDRIVER Driver, _In_ ULONG ActiveSlotCoun
 // still attaches and passes input through normally, it's just unreachable via any
 // \\.\interceptionNN control device), not a reason to fail device creation.
 //
-// Does not take a reference on FilterDevice — the caller's own EvtCleanupCallback is expected
-// to call OibSlotRelease (unconditionally, even with OIB_SLOT_INDEX_NONE — see below) before
-// the device is destroyed.
+// The table borrows FilterDevice until removal. Object cleanup also releases it on
+// partial initialization paths where KMDF may skip self-managed I/O cleanup.
 NTSTATUS OibSlotAssign(_In_ WDFDEVICE FilterDevice, _Out_ ULONG *AssignedSlotIndex);
 
 // Returns the keyboard side's configured share of the 20 slots (0..OIB_TOTAL_DEVICE_SLOT_COUNT
@@ -49,10 +48,10 @@ NTSTATUS OibSlotAssign(_In_ WDFDEVICE FilterDevice, _Out_ ULONG *AssignedSlotInd
 // to keep in sync. Backs IOCTL_GET_KEYBOARD_SLOT_COUNT (ioctl.h/docs/PROTOCOL.md).
 ULONG OibGetConfiguredKeyboardSlotCount(VOID);
 
-// Clears SlotIndex's assignment. Safe (a no-op) when SlotIndex is OIB_SLOT_INDEX_NONE, so
-// filter FDO cleanup callbacks can call this unconditionally without checking whether
-// OibSlotAssign ever succeeded for this device.
-VOID OibSlotRelease(_In_ ULONG SlotIndex);
+// Called after removal and again as a fallback from object cleanup. Only the
+// owner can release a slot. The callback never reads a partially created context.
+EVT_WDF_DEVICE_SELF_MANAGED_IO_CLEANUP OibEvtDeviceRemoved;
+VOID OibSlotRelease(_In_ WDFDEVICE Device);
 
 // Looks up the filter FDO currently assigned to SlotIndex and, if one is assigned, returns it
 // with an extra reference held (the caller must call OibSlotReleaseFilterDeviceReference when

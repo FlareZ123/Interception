@@ -24,15 +24,11 @@
 #include "mousefilter.h"
 #endif
 
-// Grants SYSTEM and built-in Administrators full access, and Everyone (World) generic
-// read/write. The upstream library opens each \\.\interceptionNN with plain GENERIC_READ
-// and no elevation of its own (see docs/PROTOCOL.md), so ordinary unprivileged user-mode
-// processes must be able to open these control devices. This DACL choice is a first cut;
-// revisit if M5's black-box observation of the real driver's ACL turns out to differ.
-static const WCHAR OibControlDeviceSddl[] = L"D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;WD)";
+// The development build restricts privileged input controls to SYSTEM and
+// administrators. Physical devices still pass input through for all users.
+static const WCHAR OibControlDeviceSddl[] = L"D:P(A;;GA;;;SY)(A;;GA;;;BA)";
 
-// Management device (oib_mgmt.h): SYSTEM and Administrators only. Unlike the control devices
-// above it must never be reachable by ordinary users, since it can hide/show them.
+// Management device (oib_mgmt.h): SYSTEM and Administrators only.
 static const WCHAR OibMgmtDeviceSddl[] = L"D:P(A;;GA;;;SY)(A;;GA;;;BA)";
 
 // Parameters OibCreateControlDevices was first called with at DriverEntry, kept so that

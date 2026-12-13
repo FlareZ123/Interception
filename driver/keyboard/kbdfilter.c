@@ -25,6 +25,7 @@ OibKbdEvtDeviceAdd(
 {
     NTSTATUS status;
     WDF_OBJECT_ATTRIBUTES deviceAttributes;
+    WDF_PNPPOWER_EVENT_CALLBACKS pnp;
     WDF_IO_QUEUE_CONFIG ioQueueConfig;
     WDFDEVICE hDevice;
     POIB_KBD_FILTER_CONTEXT filterContext;
@@ -34,6 +35,10 @@ OibKbdEvtDeviceAdd(
 
     // Framework inherits device flags/characteristics from the lower (kbdclass) device.
     WdfFdoInitSetFilter(DeviceInit);
+    // Release on final removal, not on normal idle, suspend, or rebalance.
+    WDF_PNPPOWER_EVENT_CALLBACKS_INIT(&pnp);
+    pnp.EvtDeviceSelfManagedIoCleanup = OibEvtDeviceRemoved;
+    WdfDeviceInitSetPnpPowerEventCallbacks(DeviceInit, &pnp);
     WdfDeviceInitSetDeviceType(DeviceInit, FILE_DEVICE_KEYBOARD);
 
     WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE(&deviceAttributes, OIB_KBD_FILTER_CONTEXT);
@@ -58,8 +63,7 @@ OibKbdEvtDeviceAdd(
     // Best-effort: if every keyboard slot is already taken (an 11th keyboard, or fewer if
     // this binary was configured with fewer slots — see docs/DECISIONS.md's 2026-08-02
     // entry), this device still attaches and filters/passes through normally, it's just
-    // unreachable via any \\.\interceptionNN control device until a slot frees up. Not a
-    // device-creation failure.
+    // unreachable via any \\.\interceptionNN control device until re-enumerated with a free slot.
     (VOID) OibSlotAssign(hDevice, &slotIndex);
 
     filterContext = OibGetKbdFilterContext(hDevice);
@@ -73,10 +77,7 @@ OibKbdEvtFilterDeviceCleanup(
     _In_ WDFOBJECT Device
     )
 {
-    POIB_KBD_FILTER_CONTEXT filterContext = OibGetKbdFilterContext((WDFDEVICE)Device);
-
-    // Safe even if OibSlotAssign never succeeded for this device (OIB_SLOT_INDEX_NONE).
-    OibSlotRelease(filterContext->SlotIndex);
+    OibSlotRelease((WDFDEVICE)Device);
 }
 
 VOID

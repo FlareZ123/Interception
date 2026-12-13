@@ -20,6 +20,7 @@ OibMouEvtDeviceAdd(
 {
     NTSTATUS status;
     WDF_OBJECT_ATTRIBUTES deviceAttributes;
+    WDF_PNPPOWER_EVENT_CALLBACKS pnp;
     WDF_IO_QUEUE_CONFIG ioQueueConfig;
     WDFDEVICE hDevice;
     POIB_MOU_FILTER_CONTEXT filterContext;
@@ -28,6 +29,10 @@ OibMouEvtDeviceAdd(
     UNREFERENCED_PARAMETER(Driver);
 
     WdfFdoInitSetFilter(DeviceInit);
+    // Release on final removal, not on normal idle, suspend, or rebalance.
+    WDF_PNPPOWER_EVENT_CALLBACKS_INIT(&pnp);
+    pnp.EvtDeviceSelfManagedIoCleanup = OibEvtDeviceRemoved;
+    WdfDeviceInitSetPnpPowerEventCallbacks(DeviceInit, &pnp);
     WdfDeviceInitSetDeviceType(DeviceInit, FILE_DEVICE_MOUSE);
 
     WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE(&deviceAttributes, OIB_MOU_FILTER_CONTEXT);
@@ -50,8 +55,7 @@ OibMouEvtDeviceAdd(
     // Best-effort: if every mouse slot is already taken (an 11th mouse, or fewer if this
     // binary was configured with fewer slots — see docs/DECISIONS.md's 2026-08-02 entry),
     // this device still attaches and filters/passes through normally, it's just unreachable
-    // via any \\.\interceptionNN control device until a slot frees up. Not a device-creation
-    // failure.
+    // via any \\.\interceptionNN control device until re-enumerated with a free slot.
     (VOID) OibSlotAssign(hDevice, &slotIndex);
 
     filterContext = OibGetMouFilterContext(hDevice);
@@ -65,10 +69,7 @@ OibMouEvtFilterDeviceCleanup(
     _In_ WDFOBJECT Device
     )
 {
-    POIB_MOU_FILTER_CONTEXT filterContext = OibGetMouFilterContext((WDFDEVICE)Device);
-
-    // Safe even if OibSlotAssign never succeeded for this device (OIB_SLOT_INDEX_NONE).
-    OibSlotRelease(filterContext->SlotIndex);
+    OibSlotRelease((WDFDEVICE)Device);
 }
 
 VOID

@@ -91,6 +91,6 @@ ErrorControl  = 1 ; SERVICE_ERROR_NORMAL
 ServiceBinary = %13%\oib_kbd.sys
 
 [Strings]
-ProviderString     = "OpenInputBridge Contributors"
-ServiceDisplayName = "OpenInputBridge Keyboard"
-DiskName           = "OpenInputBridge Keyboard Installation Disk"
+ProviderString     = "Interception reconnect fork"
+ServiceDisplayName = "OpenInputBridge Keyboard (reconnect fork, development)"
+DiskName           = "Interception reconnect fork Keyboard development package"
