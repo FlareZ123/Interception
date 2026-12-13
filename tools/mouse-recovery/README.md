@@ -5,6 +5,27 @@ missing from Windows Raw Input, and Oblita Interception is attached. It targets
 the failure described in [upstream issue 25](https://github.com/oblitum/Interception/issues/25).
 This symptom can also have other causes. An idle mouse should still be listed.
 
+## Windows x64 download
+
+Extract the complete ZIP to an empty folder. Open **MouseRecovery.exe** for a
+read-only check of the original Basilisk V3 Pro receiver. If both movement and
+clicks work, leave the device alone. For recovery, use **Run as administrator**,
+choose **R**, type **RECOVER** and follow both prompts. The temporary change
+affects the mouse class. Keep an independent working pointer available and
+avoid connecting other devices.
+
+The receiver sequence restored wireless movement and clicks on one Windows 11
+PC without rebooting. The wired option **C** has simulated coverage only.
+This unsigned package includes the original PowerShell recovery path, a compiled
+launcher and its dependency checks. The launcher checks file consistency, which
+cannot establish publisher identity. Review the source and verify the checksum.
+Local execution policy can prevent unsigned scripts from running.
+
+Use `MouseRecovery.exe --check` for noninteractive inspection. Exit codes are
+0 for a visible receiver, 1 for an error, 2 for invalid arguments, 4 for
+unsupported or incomplete prerequisites, and 5 for a possible recovery.
+The launcher has no unattended recovery switch.
+
 ## Check first
 
 Use 64-bit Windows PowerShell or PowerShell 7 at the local Windows console. The
@@ -37,9 +58,9 @@ reconnect other hardware while the change is active. The tool restores
 the list on success, error or timeout, then checks the target in Raw Input.
 Keep the window open through the restoration message.
 
-### Connect a separate wired interface
+### Connect a separate wired interface (experimental)
 
-If the receiver is pending reboot, this is the preferred option for a mouse
+Use this as an alternative to the physical receiver reconnect for a mouse
 with a known, separate wired USB product ID. In this example the receiver
 is `1532:00AB` and the wired mouse is `1532:00AA`. Only use these IDs for the
 matching Basilisk V3 Pro model.
@@ -54,7 +75,7 @@ tool waits for the wired stack to start, restores the filter list and checks
 the **wired** instance. Leave the cable connected if movement and clicks work.
 This option makes no software restart request and leaves the receiver alone.
 
-### Reconnect the receiver physically
+### Reconnect the receiver physically (recommended)
 
 ~~~powershell
 .\MouseRecovery.ps1 -UsbId '1532:00AB' -Recover -PhysicalReconnect
@@ -124,3 +145,19 @@ class filters to the original pair. Windows can require a full restart.
 Microsoft documents [class filter changes and device restarts](https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/devcon-classfilter),
 [SetupAPI class properties](https://learn.microsoft.com/en-us/windows/win32/api/setupapi/nf-setupapi-setupdisetclassregistrypropertyw)
 and [PnPUtil restart semantics](https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/pnputil-command-syntax#restart-device).
+
+## Build the portable ZIP
+
+Use Windows x64 with .NET Framework 4.8, Windows PowerShell 5.1 and Python 3.9+
+from the repository root. No driver installation or administrator token is needed.
+
+~~~powershell
+python -I -B tools/mouse-recovery/packaging/build.py --out build/mouse-recovery
+~~~
+
+The builder runs the recovery tests, compiles the x64 launcher, packages only
+the launcher, scripts, C# helper and guides, then extracts the archive into a
+temporary folder. A separate process simulates the receiver reconnect from
+the packaged entry point. The executable is checked without making changes,
+including rejection of altered and missing scripts. A SHA-256 file accompanies
+the ZIP. The optional replacement driver is not needed to build or run it.

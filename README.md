@@ -10,17 +10,21 @@ This fork adds two options for [the reconnect issue](https://github.com/oblitum/
 The public library talks to a separate kernel driver. Increasing the client device
 limits cannot free slots inside an installed driver.
 
-* **Recover a missing mouse now.** [Inspect the USB interface](tools/mouse-recovery/README.md)
-  without changing Windows. An administrator can try a separate wired connection,
-  a physical receiver reconnect or a single mouse interface restart. The tool
-  temporarily omits the legacy filter while Windows builds a fresh mouse stack.
-  The tool never requests a Windows reboot. Hardware verification is pending.
+* **Recover a missing mouse now.** The [Windows x64 utility](tools/mouse-recovery/README.md)
+  checks the USB mouse before offering recovery. The physical receiver procedure
+  restored movement and clicks without a reboot on one original Basilisk V3 Pro.
+  Recovery temporarily omits the legacy filter while Windows builds a fresh mouse
+  stack. The filter registration is restored afterward. The issue can return on
+  the next connection. The cable path remains experimental.
 * **Keep Interception API compatibility across reconnects.** The optional
   [OpenInputBridge source and regression test](tools/reconnect-test/README.md)
   exercise a replacement driver's reusable slots. No replacement driver is installed
   by cloning this repository or running the test.
 
 The original API, device numbering and library build remain unchanged.
+
+The [portable ZIP build](tools/mouse-recovery/README.md#build-the-portable-zip)
+includes the recovery utility only. It does not redistribute kernel drivers.
 
 Building
 --------

@@ -1,0 +1,48 @@
+INTERCEPTION MOUSE RECOVERY 0.1.0
+Windows x64  |  Razer Basilisk V3 Pro (original model, receiver 1532:00AB)
+
+Use this if your USB receiver appears in Windows but the mouse stops
+moving and clicking after repeated connections with Oblita Interception.
+This tool restores ordinary input for the current connection. It does
+not install a driver, repair the old driver's slot allocator or reboot
+your PC. Reconnecting later can bring the problem back.
+
+CHECK
+  1. Extract the entire ZIP into its own folder. Keep all files together.
+  2. Open MouseRecovery.exe. The initial check makes no system changes.
+  3. If Windows sees your mouse in Raw Input, test movement and clicks.
+     If both work, you're done.
+
+RECOVER THE RECEIVER
+  Confirm your touchpad or another independent pointer works. Leave the
+  receiver plugged in and disconnect the cable from the mouse. Any other
+  device paired with this receiver will disconnect briefly. Save work that
+  depends on that hardware. Leave unrelated USB devices alone.
+
+  1. Right-click MouseRecovery.exe and select Run as administrator.
+  2. Choose R, press Enter, read the warning, then type RECOVER.
+  3. Wait for UNPLUG. Remove just this receiver. Wait for the second
+     prompt before plugging it back into the same USB port.
+  4. Leave the window open until the original filters are verified.
+     Test movement and clicks. A reboot flag on the old interface does
+     not prevent attempting this physical reconnect.
+
+  During recovery, the tool temporarily leaves Interception out of the
+  system-wide mouse class filters for up to 30 seconds. Other mice that
+  connect in that interval may also miss the filter. Interception-based
+  automation may not work on the recovered mouse until reconnected.
+
+IF SOMETHING GOES WRONG
+  The tool attempts to restore the previous filter list on failure or
+  timeout. A power loss or closed window can interrupt that step. If this
+  happened and only mouclass remains, reopen as administrator and use T
+  then RESTORE only to undo this tool's interrupted change.
+
+  C is the experimental cable alternative. Leave the receiver connected.
+  See README.md for details, requirements and command-line options.
+
+  This is an unsigned utility. Verify the ZIP checksum and source before
+  running it as administrator. Respect Windows and organizational security
+  policies. If blocked, leave safeguards enabled.
+
+Source: https://github.com/FlareZ123/Interception/tree/fix/mouse-reconnect
